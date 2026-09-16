@@ -1,0 +1,94 @@
+# Local infrastructure for the exercise.
+#
+# This file contains more than the problem needs. Bringing up a subset is
+# expected: start what your design actually uses.
+#
+#   docker compose up -d postgres          # just the database
+#   docker compose up -d                   # everything (needs ~6 GB of RAM)
+#   docker compose ps                      # what is healthy
+#   docker compose down -v                 # stop and wipe volumes
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: menu
+      POSTGRES_PASSWORD: menu
+      POSTGRES_DB: menu
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U menu -d menu']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.1
+    ports:
+      - '6333:6333'
+      - '6334:6334'
+    volumes:
+      - qdrantdata:/qdrant/storage
+    healthcheck:
+      # The image has no curl or wget, so probe the port from inside instead.
+      test:
+        [
+          'CMD-SHELL',
+          'bash -c "exec 3<>/dev/tcp/127.0.0.1/6333 && echo -e ''GET /readyz HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r'' >&3 && head -1 <&3 | grep -q 200"',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  chroma:
+    image: chromadb/chroma:0.5.20
+    ports:
+      - '8000:8000'
+    volumes:
+      - chromadata:/chroma/chroma
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:8000/api/v1/heartbeat || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  opensearch:
+    image: opensearchproject/opensearch:2.18.0
+    environment:
+      discovery.type: single-node
+      bootstrap.memory_lock: 'true'
+      DISABLE_SECURITY_PLUGIN: 'true'
+      DISABLE_INSTALL_DEMO_CONFIG: 'true'
+      OPENSEARCH_JAVA_OPTS: '-Xms512m -Xmx512m'
+    ulimits:
+      memlock: { soft: -1, hard: -1 }
+      nofile: { soft: 65536, hard: 65536 }
+    ports:
+      - '9200:9200'
+    volumes:
+      - osdata:/usr/share/opensearch/data
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:9200/_cluster/health || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
+  qdrantdata:
+  chromadata:
+  osdata:

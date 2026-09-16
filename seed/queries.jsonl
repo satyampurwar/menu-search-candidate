@@ -1,0 +1,15 @@
+{"id": "q01", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "pad see ew", "at": "2026-03-12T19:30:00-07:00", "expect": ["Bahn Thai Kitchen"]}
+{"id": "q02", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "birria", "at": "2026-03-12T19:30:00-07:00", "expect": ["Kogi Street Kitchen"]}
+{"id": "q03", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "Nonnas", "at": "2026-03-12T19:30:00-07:00", "expect": ["Bella Nonna's Trattoria"]}
+{"id": "q04", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "a gentle meal after being unwell", "at": "2026-03-12T19:30:00-07:00", "expect": ["Bahn Thai Kitchen", "Green Fig Deli"]}
+{"id": "q05", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "coffee and a pastry in Silver Lake, open right now", "at": "2026-03-12T19:30:00-07:00", "expect": ["Caf\u00e9 Lumi\u00e8re"]}
+{"id": "q06", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "cheap noodles", "at": "2026-03-12T19:30:00-07:00", "expect": ["Bahn Thai Kitchen"]}
+{"id": "q07", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "handmade pasta", "at": "2026-03-12T19:30:00-07:00", "expect": ["Bella Nonna's Trattoria"]}
+{"id": "q08", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "vegan lunch", "at": "2026-03-12T19:30:00-07:00", "expect": ["Green Fig Deli"]}
+{"id": "q09", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "french wine list", "at": "2026-03-12T19:30:00-07:00", "expect": ["Caf\u00e9 Lumi\u00e8re"]}
+{"id": "q10", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "tacos under $5", "at": "2026-03-12T19:30:00-07:00", "expect": ["Kogi Street Kitchen"]}
+{"id": "q11", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "tom kha", "at": "2026-03-12T19:30:00-07:00", "expect": ["Bahn Thai Kitchen"]}
+{"id": "q12", "tenantId": "loc_lumen", "userId": "usr_dana", "query": "somewhere for a date night", "at": "2026-03-12T19:30:00-07:00", "expect": ["Caf\u00e9 Lumi\u00e8re", "Bella Nonna's Trattoria"]}
+{"id": "q13", "tenantId": "loc_meridian", "userId": "usr_alex", "query": "pho", "at": "2026-03-12T19:30:00-07:00", "expect": ["Pho 88"]}
+{"id": "q14", "tenantId": "loc_meridian", "userId": "usr_alex", "query": "ramen", "at": "2026-03-12T19:30:00-07:00", "expect": ["Silver Lake Ramen House"]}
+{"id": "q15", "tenantId": "loc_meridian", "userId": "usr_alex", "query": "oysters", "at": "2026-03-12T19:30:00-07:00", "expect": ["Marisol Oyster Bar"]}
