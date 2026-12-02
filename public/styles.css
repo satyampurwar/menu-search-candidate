@@ -1,0 +1,73 @@
+:root {
+  --bg: #f7f5f2;
+  --panel: #ffffff;
+  --ink: #1f1d1a;
+  --muted: #6d675f;
+  --line: #e4dfd8;
+  --accent: #b4532a;
+  --open: #1f7a4d;
+  --closed: #a33a2c;
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 920px; margin: 0 auto; padding: 0 20px 64px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 28px 0 10px; }
+h3 { font-size: 17px; margin: 0; }
+
+.top { display: flex; justify-content: space-between; align-items: center; max-width: 920px; margin: 0 auto; padding: 20px; }
+.user { font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: center; }
+.user input { width: 120px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font: inherit; }
+
+.searchbar { display: flex; gap: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgb(0 0 0 / 6%); }
+.searchbar select { border: 0; border-right: 1px solid var(--line); padding: 0 12px; font: inherit; background: #fbfaf8; max-width: 300px; }
+.searchbar input { flex: 1; border: 0; padding: 16px; font: inherit; font-size: 16px; outline: none; }
+.searchbar button { border: 0; background: var(--accent); color: white; padding: 0 24px; font: inherit; font-weight: 600; cursor: pointer; }
+.searchbar button:disabled { opacity: 0.6; cursor: progress; }
+
+.options { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.options select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+
+.status { min-height: 20px; font-size: 13px; color: var(--muted); }
+.status.error { color: var(--closed); }
+
+.answer { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; padding: 4px 18px 12px; }
+.answer h2 { margin-top: 14px; }
+.answer-text { line-height: 1.6; font-size: 15px; }
+.cite { border: 0; background: #f3e4dc; color: var(--accent); border-radius: 4px; padding: 0 5px; margin: 0 1px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; vertical-align: 1px; }
+.cursor { color: var(--muted); }
+
+.results { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; transition: box-shadow 0.3s; }
+.card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ref { font-size: 11px; font-weight: 700; color: var(--accent); background: #f3e4dc; border-radius: 4px; padding: 1px 6px; }
+.badge { font-size: 12px; border-radius: 999px; padding: 2px 8px; margin-left: auto; }
+.badge.open { background: #e2f3ea; color: var(--open); }
+.badge.closed { background: #f8e3df; color: var(--closed); }
+.badge.muted, .muted { background: #efece7; color: var(--muted); }
+.meta { color: var(--muted); font-size: 13px; margin: 6px 0; }
+.dishes { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; }
+.dish { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 6px 8px; border-radius: 6px; }
+.dish .desc { grid-column: 2 / 4; color: var(--muted); font-size: 13px; }
+.dish .desc em { font-style: normal; color: var(--accent); }
+.dish-name { font-weight: 600; }
+.price { font-variant-numeric: tabular-nums; font-weight: 600; }
+.source { font-size: 12px; color: var(--muted); margin: 4px 0 0; }
+.empty { color: var(--muted); }
+.hidden { display: none; }
+
+.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0% { background: #fde7c8; box-shadow: 0 0 0 3px #f3b37a; } 100% { background: inherit; box-shadow: none; } }
+
+@media (max-width: 640px) {
+  .searchbar { flex-direction: column; }
+  .searchbar select { border-right: 0; border-bottom: 1px solid var(--line); padding: 12px; max-width: none; }
+  .searchbar button { padding: 12px; }
+}

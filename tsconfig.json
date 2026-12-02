@@ -11,7 +11,10 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
   },
-  "include": ["src", "eval", "tools"]
+  "include": ["src", "eval", "tools", "test"],
+  "exclude": ["dist", "dist-test", "node_modules"]
 }

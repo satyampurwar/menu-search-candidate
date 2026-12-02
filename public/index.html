@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Menu Search</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1>Menu Search</h1>
+      <label class="user">
+        Signed in as
+        <input id="user" value="usr_demo" spellcheck="false" autocomplete="off" />
+      </label>
+    </header>
+
+    <main>
+      <form id="search" class="searchbar" autocomplete="off">
+        <select id="tenant" aria-label="Restaurant group" required>
+          <option value="">Loading restaurant groups…</option>
+        </select>
+        <input
+          id="query"
+          type="search"
+          placeholder="Ask about the menus, e.g. dinner for 2 under $30 per person"
+          maxlength="300"
+          required
+        />
+        <button id="submit" type="submit">Ask</button>
+      </form>
+
+      <div class="options">
+        <label>
+          Evaluate "open now" at
+          <select id="at">
+            <option value="2026-03-12T19:30:00-07:00">Demo reference: Thu Mar 12 2026, 7:30pm PT</option>
+            <option value="2026-03-12T12:30:00-07:00">Demo lunch: Thu Mar 12 2026, 12:30pm PT</option>
+            <option value="">Current time</option>
+          </select>
+        </label>
+        <div id="examples" class="chips" aria-label="Example questions"></div>
+      </div>
+
+      <p id="status" class="status" role="status"></p>
+
+      <section id="answer-panel" class="answer hidden" aria-live="polite">
+        <h2>Answer</h2>
+        <div id="answer" class="answer-text"></div>
+        <p id="answer-meta" class="meta"></p>
+      </section>
+
+      <section>
+        <h2 id="results-title" class="hidden">Restaurants</h2>
+        <ol id="results" class="results"></ol>
+      </section>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

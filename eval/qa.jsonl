@@ -1,0 +1,10 @@
+{"id": "qa01", "tenantId": "loc_lumen", "query": "tacos under $5", "parsed": {"priceMaxCents": 500}, "include": ["Kogi Street Kitchen"]}
+{"id": "qa02", "tenantId": "loc_lumen", "query": "dinner for 2 under $30 per person", "parsed": {"perPersonCents": 3000, "partySize": 2}}
+{"id": "qa03", "tenantId": "loc_lumen", "query": "$40 for 2 people", "parsed": {"perPersonCents": 2000, "partySize": 2}, "exclude": ["Café Lumière"]}
+{"id": "qa04", "tenantId": "loc_lumen", "query": "drinks under $6", "parsed": {"priceMaxCents": 600, "category": "drink"}}
+{"id": "qa05", "tenantId": "loc_lumen", "query": "dessert under $10", "parsed": {"priceMaxCents": 1000, "category": "dessert"}}
+{"id": "qa06", "tenantId": "loc_lumen", "query": "vegan lunch", "parsed": {"dietary": ["vegan"]}, "include": ["Green Fig Deli"]}
+{"id": "qa07", "tenantId": "loc_lumen", "query": "coffee in Silver Lake open now", "parsed": {"openNow": true, "neighborhood": "Silver Lake"}}
+{"id": "qa08", "tenantId": "loc_meridian", "query": "dishes under $10", "parsed": {"priceMaxCents": 1000}, "exclude": ["Marisol Oyster Bar"]}
+{"id": "qa09", "tenantId": "loc_meridian", "query": "$60 for 4 people", "parsed": {"perPersonCents": 1500, "partySize": 4}, "exclude": ["Marisol Oyster Bar"]}
+{"id": "qa10", "tenantId": "loc_meridian", "query": "cheapest pho", "parsed": {"priceLevel": "low"}, "include": ["Pho 88"]}

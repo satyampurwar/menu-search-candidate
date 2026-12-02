@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Menu Search — Architecture</title>
+<style>
+  @page { size: 1600px 1131px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif; color: #0f172a; }
+  .page { width: 1600px; height: 1131px; position: relative; overflow: hidden; page-break-after: always; break-after: page; }
+  .page:last-child { page-break-after: auto; break-after: auto; }
+  header { height: 72px; padding: 16px 32px 0; display: flex; align-items: baseline; gap: 18px; border-bottom: 1px solid #e2e8f0; }
+  header .num { font-size: 13px; font-weight: 700; color: #fff; background: #0f172a; border-radius: 4px; padding: 3px 8px; }
+  header h1 { font-size: 24px; margin: 0; font-weight: 700; letter-spacing: -0.2px; }
+  header p { margin: 0; font-size: 14px; color: #475569; }
+  svg { display: block; }
+  footer { position: absolute; bottom: 0; left: 0; right: 0; height: 28px; padding: 6px 32px; font-size: 11px; color: #94a3b8;
+           display: flex; justify-content: space-between; border-top: 1px solid #f1f5f9; }
+</style>
+</head>
+<body>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const KINDS = {
+  client: { fill: '#eff6ff', stroke: '#3b82f6', head: '#1d4ed8', label: 'Client / UI' },
+  api:    { fill: '#eef2ff', stroke: '#6366f1', head: '#4338ca', label: 'NestJS API' },
+  core:   { fill: '#ecfdf5', stroke: '#10b981', head: '#047857', label: 'Core library (src/core)' },
+  data:   { fill: '#fff7ed', stroke: '#f97316', head: '#c2410c', label: 'PostgreSQL' },
+  ext:    { fill: '#fdf2f8', stroke: '#db2777', head: '#be185d', label: 'External service' },
+  file:   { fill: '#f8fafc', stroke: '#64748b', head: '#334155', label: 'Files on disk' },
+  tool:   { fill: '#fefce8', stroke: '#ca8a04', head: '#a16207', label: 'CLI / batch' },
+  note:   { fill: '#ffffff', stroke: '#94a3b8', head: '#334155', label: 'Note', dash: '4 3' },
+  muted:  { fill: '#f8fafc', stroke: '#cbd5e1', head: '#94a3b8', label: 'Not used', dash: '4 3', text: '#94a3b8' },
+};
+const GROUPS = {
+  api:  { fill: '#f5f7ff', stroke: '#a5b4fc' },
+  core: { fill: '#f3fdf8', stroke: '#6ee7b7' },
+  tool: { fill: '#fffdf0', stroke: '#fde047' },
+  data: { fill: '#fffaf5', stroke: '#fdba74' },
+  plain:{ fill: '#fcfcfd', stroke: '#cbd5e1' },
+};
+const LINE = 15.5, PAD = 10, HEAD = 22;
+
+let pageNo = 0;
+function page(title, subtitle) {
+  pageNo += 1;
+  const el = document.createElement('section');
+  el.className = 'page';
+  el.innerHTML = `<header><span class="num">${pageNo} / 5</span><h1>${title}</h1><p>${subtitle}</p></header>
+    <footer><span>Menu Search · multi-tenant RAG over restaurant menus</span><span>Generated from the code in src/, db/ and seed/ — Dec 2026</span></footer>`;
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('width', 1600); svg.setAttribute('height', 1031); svg.setAttribute('viewBox', '0 0 1600 1031');
+  svg.innerHTML = `<defs>
+    <marker id="arr${pageNo}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#475569"/></marker>
+    <marker id="arrx${pageNo}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#db2777"/></marker>
+  </defs>`;
+  el.insertBefore(svg, el.querySelector('footer'));
+  document.body.appendChild(el);
+  const layers = { groups: g(svg), edges: g(svg), boxes: g(svg), labels: g(svg) };
+  const boxes = {};
+  const marker = pageNo;
+
+  function g(parent) { const e = document.createElementNS(NS, 'g'); parent.appendChild(e); return e; }
+  function el_(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    parent.appendChild(e); return e;
+  }
+  function text(parent, x, y, s, attrs = {}) {
+    const t = el_('text', { x, y, 'font-size': 11.5, fill: '#334155', ...attrs }, parent);
+    t.textContent = s; return t;
+  }
+
+  /** Box: B(id, x, y, w, title, lines, kind, {h, tag}) */
+  function B(id, x, y, w, title, lines = [], kind = 'core', opts = {}) {
+    const k = KINDS[kind];
+    const h = opts.h ?? (HEAD + PAD + lines.length * LINE + (lines.length ? 6 : 0));
+    const gg = g(layers.boxes);
+    el_('rect', { x, y, width: w, height: h, rx: 7, fill: k.fill, stroke: k.stroke, 'stroke-width': 1.4, ...(k.dash ? { 'stroke-dasharray': k.dash } : {}) }, gg);
+    el_('rect', { x, y, width: 5, height: h, rx: 2, fill: k.stroke, opacity: kind === 'muted' || kind === 'note' ? 0 : 0.9 }, gg);
+    text(gg, x + PAD + 3, y + 20, title, { 'font-size': opts.titleSize ?? 13.5, 'font-weight': 700, fill: k.head });
+    if (opts.tag) text(gg, x + w - PAD, y + 19, opts.tag, { 'font-size': 11, 'font-weight': 600, fill: k.stroke, 'text-anchor': 'end' });
+    lines.forEach((s, i) => {
+      const mono = s.startsWith('`');
+      text(gg, x + PAD + 3, y + HEAD + PAD + 4 + i * LINE, mono ? s.slice(1) : s,
+        { fill: k.text ?? '#334155', ...(mono ? { 'font-family': 'Menlo, Consolas, monospace', 'font-size': 10.5 } : {}) });
+    });
+    boxes[id] = { x, y, w, h };
+    return boxes[id];
+  }
+
+  /** Group container: G(id, x, y, w, h, label, kind) */
+  function G(id, x, y, w, h, label, kind = 'plain', sub = '') {
+    const k = GROUPS[kind];
+    el_('rect', { x, y, width: w, height: h, rx: 10, fill: k.fill, stroke: k.stroke, 'stroke-width': 1.4, 'stroke-dasharray': '6 4' }, layers.groups);
+    text(layers.groups, x + 12, y + 18, label, { 'font-size': 12.5, 'font-weight': 700, fill: '#475569', 'letter-spacing': 0.2 });
+    if (sub) text(layers.groups, x + w - 12, y + 18, sub, { 'font-size': 11, fill: '#64748b', 'text-anchor': 'end' });
+    boxes[id] = { x, y, w, h };
+    return boxes[id];
+  }
+
+  function side(b, s, f = 0.5) {
+    if (s === 'l') return [b.x, b.y + b.h * f];
+    if (s === 'r') return [b.x + b.w, b.y + b.h * f];
+    if (s === 't') return [b.x + b.w * f, b.y];
+    return [b.x + b.w * f, b.y + b.h];
+  }
+
+  /** Arrow: A(from, to, {label, from:'r', to:'l', ff, tf, points, dashed, ext, both, labelAt}) */
+  function A(fromId, toId, o = {}) {
+    const a = boxes[fromId], b = boxes[toId];
+    let pts;
+    const isH = (s) => s === 'l' || s === 'r';
+    if (!o.points && o.from && o.to && isH(o.from) !== isH(o.to)) {
+      const p1 = side(a, o.from, o.ff ?? 0.5), p2 = side(b, o.to, o.tf ?? 0.5);
+      pts = isH(o.from) ? [p1, [p2[0], p1[1]], p2] : [p1, [p1[0], p2[1]], p2];
+    } else if (o.points) {
+      const p1 = side(a, o.from ?? 'r', o.ff ?? 0.5), p2 = side(b, o.to ?? 'l', o.tf ?? 0.5);
+      pts = [p1, ...o.points, p2];
+    } else {
+      const horiz = o.from ? (o.from === 'l' || o.from === 'r') : (a.x + a.w < b.x || b.x + b.w < a.x);
+      if (horiz) {
+        const fs = o.from ?? (a.x < b.x ? 'r' : 'l'), ts = o.to ?? (a.x < b.x ? 'l' : 'r');
+        let y1, y2;
+        const lo = Math.max(a.y, b.y), hi = Math.min(a.y + a.h, b.y + b.h);
+        if (o.ff == null && o.tf == null && hi - lo > 16) { y1 = y2 = (lo + hi) / 2; }
+        else { y1 = side(a, fs, o.ff ?? 0.5)[1]; y2 = side(b, ts, o.tf ?? 0.5)[1]; }
+        const x1 = fs === 'r' ? a.x + a.w : a.x, x2 = ts === 'l' ? b.x : b.x + b.w;
+        if (Math.abs(y1 - y2) < 1) pts = [[x1, y1], [x2, y2]];
+        else { const mx = o.mid ?? (x1 + x2) / 2; pts = [[x1, y1], [mx, y1], [mx, y2], [x2, y2]]; }
+      } else {
+        const fs = o.from ?? (a.y < b.y ? 'b' : 't'), ts = o.to ?? (a.y < b.y ? 't' : 'b');
+        let x1, x2;
+        const lo = Math.max(a.x, b.x), hi = Math.min(a.x + a.w, b.x + b.w);
+        if (o.ff == null && o.tf == null && hi - lo > 16) { x1 = x2 = (lo + hi) / 2; }
+        else { x1 = side(a, fs, o.ff ?? 0.5)[0]; x2 = side(b, ts, o.tf ?? 0.5)[0]; }
+        const y1 = fs === 'b' ? a.y + a.h : a.y, y2 = ts === 't' ? b.y : b.y + b.h;
+        if (Math.abs(x1 - x2) < 1) pts = [[x1, y1], [x2, y2]];
+        else { const my = o.mid ?? (y1 + y2) / 2; pts = [[x1, y1], [x1, my], [x2, my], [x2, y2]]; }
+      }
+    }
+    const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ');
+    const color = o.ext ? '#db2777' : '#475569';
+    el_('path', { d, fill: 'none', stroke: color, 'stroke-width': 1.5, 'marker-end': `url(#${o.ext ? 'arrx' : 'arr'}${marker})`,
+      ...(o.both ? { 'marker-start': `url(#${o.ext ? 'arrx' : 'arr'}${marker})` } : {}),
+      ...(o.dashed ? { 'stroke-dasharray': '5 4' } : {}) }, layers.edges);
+    if (o.label) {
+      let lx, ly;
+      if (o.labelAt) [lx, ly] = o.labelAt;
+      else {
+        const i = Math.floor((pts.length - 1) / 2);
+        lx = (pts[i][0] + pts[i + 1][0]) / 2; ly = (pts[i][1] + pts[i + 1][1]) / 2;
+      }
+      const t = text(layers.labels, lx, ly + 4, o.label, { 'font-size': 10.5, fill: o.ext ? '#be185d' : '#334155', 'text-anchor': 'middle', 'font-weight': 600 });
+      const bb = t.getBBox();
+      const r = document.createElementNS(NS, 'rect');
+      for (const [k, v] of Object.entries({ x: bb.x - 4, y: bb.y - 2, width: bb.width + 8, height: bb.height + 4, rx: 3, fill: '#fff', stroke: '#e2e8f0' })) r.setAttribute(k, v);
+      layers.labels.insertBefore(r, t);
+    }
+  }
+
+  function T(x, y, s, attrs = {}) { return text(layers.labels, x, y, s, attrs); }
+
+  function legend(x, y, kinds) {
+    T(x, y, 'Legend', { 'font-size': 12, 'font-weight': 700, fill: '#475569' });
+    kinds.forEach((kn, i) => {
+      const k = KINDS[kn];
+      const cx = x + (i % 4) * 150, cy = y + 12 + Math.floor(i / 4) * 24;
+      el_('rect', { x: cx, y: cy, width: 18, height: 14, rx: 3, fill: k.fill, stroke: k.stroke, 'stroke-width': 1.4, ...(k.dash ? { 'stroke-dasharray': k.dash } : {}) }, layers.labels);
+      T(cx + 25, cy + 11, k.label, { 'font-size': 11 });
+    });
+    const ly = y + 12 + Math.ceil(kinds.length / 4) * 24 + 4;
+    el_('path', { d: `M${x},${ly} L${x + 36},${ly}`, stroke: '#475569', 'stroke-width': 1.5, 'marker-end': `url(#arr${marker})` }, layers.labels);
+    T(x + 44, ly + 4, 'call / data flow', { 'font-size': 11 });
+    el_('path', { d: `M${x + 150},${ly} L${x + 186},${ly}`, stroke: '#db2777', 'stroke-width': 1.5, 'marker-end': `url(#arrx${marker})` }, layers.labels);
+    T(x + 194, ly + 4, 'external HTTPS call', { 'font-size': 11 });
+    el_('path', { d: `M${x + 330},${ly} L${x + 366},${ly}`, stroke: '#475569', 'stroke-width': 1.5, 'stroke-dasharray': '5 4', 'marker-end': `url(#arr${marker})` }, layers.labels);
+    T(x + 374, ly + 4, 'optional / offline', { 'font-size': 11 });
+  }
+
+  return { B, G, A, T, legend, boxes };
+}
+
+/* ───────────────────────── Page 1: System overview ───────────────────────── */
+{
+  const { B, G, A, T, legend } = page('System overview', 'High-level components, runtime boundaries and the external services they call');
+
+  B('user', 30, 60, 190, 'End user', ['Browser (diner or staff)', 'picks a tenant, asks', 'a menu question'], 'client');
+  B('op', 30, 560, 190, 'Operator / developer', ['runs npm scripts on the', 'host, or docker run', '(see README)'], 'tool');
+
+  B('ui', 270, 40, 285, 'Search UI  ·  public/', ['index.html · app.js · styles.css', 'tenant dropdown, query box, chips', 'restaurant cards + streamed answer', 'citation chips highlight the dish'], 'client');
+  B('swagger', 270, 200, 285, 'Swagger UI  ·  /docs', ['OpenAPI from the Nest decorators'], 'client');
+
+  G('batch', 255, 300, 315, 580, 'Offline / batch entry points', 'tool');
+  B('cli', 270, 335, 285, 'CLI: query and ask', ['`tools/query.ts → retrieve()', '`tools/ask.ts → ask(), streamed'], 'tool');
+  B('eval', 270, 430, 285, 'Eval harness', ['`eval/run-eval.ts → src/search.ts', '`eval/run-qa.ts → eval/qa.jsonl'], 'tool');
+  B('ingcli', 270, 525, 285, 'Ingestion CLI', ['`src/ingest.ts  (npm run ingest)', '`--force · --tenant=<id>'], 'tool');
+  B('migrate', 270, 620, 285, 'Migrations', ['`tools/migrate.ts (npm run migrate)', '`db/migrations/001_init.sql'], 'tool');
+  B('warmup', 270, 715, 285, 'Warmup', ['`tools/warmup.ts → models/tesseract'], 'tool');
+  B('tests', 270, 795, 285, 'Tests  ·  node:test', ['`test/unit: parsers, hours, fusion', '`test/e2e: Nest app, fake OpenRouter'], 'tool');
+
+  G('apig', 610, 30, 450, 335, 'NestJS 12 API  ·  src/api', 'api', 'Express 5 · ESM · SWC');
+  B('http', 625, 62, 420, 'HTTP edge  ·  app.setup.ts', ['JSON body ≤ 16 kb · static public/ · Swagger /docs', 'LoggingInterceptor · HttpErrorFilter (safe errors)'], 'api');
+  B('guards', 625, 147, 420, 'Guards and validation', ['UserGuard (x-user-id) → TenantAccessGuard (member?)', 'RateLimitGuard (per user) · ZodValidationPipe'], 'api');
+  B('ctrls', 625, 232, 420, 'Controllers → thin services', ['GET /api/tenants · POST /api/search · POST /api/ask', 'POST /api/admin/ingest · GET /healthz', 'TenantsService · RetrievalService · AnswerService'], 'api');
+
+  G('coreg', 610, 400, 450, 450, 'Core domain library  ·  src/core', 'core', 'framework-free');
+  B('cretr', 625, 432, 205, 'retrieval/', ['queryParser: constraints', 'retrieve: hybrid SQL arms', 'fusion: weighted RRF', 'rank() + buildFacts()'], 'core');
+  B('cmenu', 625, 552, 205, 'menu/', ['price · hours · tags', 'places · text normalisers'], 'core');
+  B('cauth', 625, 641, 205, 'auth.ts · config.ts', ['tenant membership checks', 'zod-validated env (.env)'], 'core');
+  B('csearch', 625, 730, 205, 'src/search.ts', ['search(tenant, user, query)', 'eval contract, no LLM'], 'core');
+  B('cdb', 840, 432, 205, 'db/', ['pool: menu_app · menu', 'withTenant(): RLS txn'], 'core');
+  B('cllm', 840, 521, 205, 'llm/', ['prompt: numbered context', 'answer: ask() generator', 'openrouterChat (SSE)'], 'core');
+  B('cemb', 840, 626, 205, 'embeddings/', ['OpenRouterEmbedder (batch)', 'QueryEmbedder (LRU + PG)'], 'core');
+  B('cing', 840, 715, 205, 'ingest/', ['discover → parsers', 'csv · docx · pdf · ocr', 'build → write per tenant'], 'core');
+
+  B('pg', 1110, 40, 460, 'PostgreSQL 16  ·  pgvector/pgvector:pg16 (Docker)', [
+    'tenants · tenant_users · source_documents',
+    'restaurants · menu_items · query_embeddings',
+    'HNSW on vector(512) · GIN on tsvector, pg_trgm, dietary',
+    'row-level security: tenant_id = app.tenant_id',
+    'roles: menu (owner: migrate, ingest) · menu_app (queries)'], 'data');
+  B('or', 1110, 470, 460, 'OpenRouter API  ·  external, HTTPS', [
+    'POST /embeddings → openai/text-embedding-3-small @ 512d',
+    'POST /chat/completions → openai/gpt-4.1-mini',
+    'fallback: openai/gpt-4o-mini · stream: true'], 'ext');
+  B('seed', 1110, 660, 460, 'Seed data  ·  filesystem', [
+    '`seed/menus/<tenantId>/*.csv | *.docx | *.pdf',
+    '`seed/tenants.json  (tenants, users, timezone)',
+    '`seed/queries.jsonl (labelled eval queries)'], 'file');
+  B('models', 1110, 770, 460, 'models/tesseract', ['eng.traineddata, so OCR of scanned PDFs runs offline'], 'file');
+  B('unused', 1110, 850, 460, 'Unused docker-compose services', ['qdrant · chroma · opensearch · redis: not on any path'], 'muted');
+
+  A('user', 'ui', { label: 'HTTPS' });
+  A('ui', 'http', { label: 'JSON · SSE', labelAt: [590, 76] });
+  A('swagger', 'http', { from: 'r', to: 'l', ff: 0.5, tf: 0.85, label: 'try it' });
+  A('http', 'guards'); A('guards', 'ctrls');
+  A('ctrls', 'coreg', { label: 'calls core functions' });
+  A('op', 'batch', { label: 'npm run …' });
+  A('cli', 'coreg', { from: 'r', to: 'l', ff: 0.5, tf: 0.12, label: 'retrieve / ask' });
+  A('eval', 'csearch', { from: 'r', to: 'l', mid: 590, label: 'search()', labelAt: [590, 600] });
+  A('ingcli', 'coreg', { from: 'r', to: 'l', ff: 0.5, tf: 0.95, mid: 600, label: 'ingestAll()', labelAt: [585, 690] });
+  A('migrate', 'pg', { from: 'l', to: 't', ff: 0.5, tf: 0.5, points: [[245, 655], [245, 14], [1340, 14]], label: 'DDL, indexes, RLS policies, menu_app role (owner)', labelAt: [800, 14], dashed: true });
+  A('warmup', 'models', { from: 'r', to: 'r', points: [[598, 740], [598, 955], [1590, 955], [1590, 797]], dashed: true, label: 'download once', labelAt: [1000, 955] });
+  A('cdb', 'pg', { from: 'r', to: 'l', mid: 1065, tf: 0.6, label: 'SQL · menu_app', labelAt: [1065, 300] });
+  A('cllm', 'or', { from: 'r', to: 'l', ff: 0.2, tf: 0.3, mid: 1080, ext: true, label: 'chat stream', labelAt: [1080, 515] });
+  A('cemb', 'or', { from: 'r', to: 'l', ff: 0.5, tf: 0.8, mid: 1095, ext: true, label: 'embeddings', labelAt: [1095, 600] });
+  A('cing', 'seed', { label: 'reads menus' });
+  A('cing', 'models', { label: 'OCR' });
+
+  T(30, 1010, 'One shared Postgres serves every tenant. Isolation comes from the tenant_users check in the API and from row-level security in the database (page 5).', { 'font-size': 12, fill: '#475569' });
+  legend(30, 900, ['client', 'api', 'core', 'data', 'ext', 'file', 'tool', 'muted']);
+}
+
+/* ───────────────────────── Page 2: API layer ───────────────────────── */
+{
+  const { B, G, A, T } = page('API layer  ·  NestJS (src/api)', 'Request pipeline, controllers, module graph and dependency-injection providers');
+
+  G('pipe', 20, 20, 380, 960, 'Request pipeline, in execution order', 'api');
+  B('req', 35, 52, 350, 'HTTP request', ['browser fetch, curl, or Swagger UI'], 'client');
+  B('exp', 35, 130, 350, 'Express 5 adapter  ·  app.setup.ts', ['useBodyParser("json", 16 kb limit)', 'useStaticAssets(public/) serves the UI at /', 'SwaggerModule.setup("docs") · shutdown hooks'], 'api');
+  B('ug', 35, 245, 350, 'UserGuard', ['x-user-id must match [A-Za-z0-9_.-]{1,64}', 'else 401; sets req.userId (@CurrentUser)'], 'api');
+  B('tg', 35, 335, 350, 'TenantAccessGuard', ['body.tenantId must be in tenant_users', 'for this user, else 403 (core/auth)'], 'api');
+  B('rg', 35, 425, 350, 'RateLimitGuard + @RateLimit(bucket)', ['in-memory window per user, else 429', 'ask 30/min · search 120/min (env)'], 'api');
+  B('li', 35, 515, 350, 'LoggingInterceptor  (global)', ['method, path, status, latency, user, tenant'], 'api');
+  B('zp', 35, 590, 350, 'ZodValidationPipe  ·  search.dto.ts', ['tenantId 1–64 · query 1–300 (trimmed)', 'at: ISO-8601 with offset · limit 1–20', 'invalid body → 400 with zod issues'], 'api');
+  B('handler', 35, 705, 350, 'Controller handler', ['see the middle column'], 'api');
+  B('hf', 35, 780, 350, 'HttpErrorFilter  (global, catches all)', ['HttpException → its status and body', 'ForbiddenTenantError → 403', 'UpstreamError → 502 (provider body logged only)', 'anything else → 500 "internal error"'], 'api');
+  A('req', 'exp'); A('exp', 'ug'); A('ug', 'tg'); A('tg', 'rg'); A('rg', 'li'); A('li', 'zp'); A('zp', 'handler'); A('handler', 'hf', { dashed: true, label: 'on throw' });
+
+  G('ctl', 425, 20, 470, 960, 'Controllers and what they call', 'api');
+  B('tc', 440, 52, 440, 'TenantsController  ·  GET /api/tenants', ['UserGuard only', 'TenantsService → core/auth.tenantsForUser()', 'returns the tenants for the dropdown'], 'api');
+  B('sc', 440, 170, 440, 'SearchController  ·  POST /api/search', ['User + TenantAccess + RateLimit("search")', 'RetrievalService.search() → core retrieve()', 'returns RetrievalResult JSON (no LLM)'], 'api');
+  B('ac', 440, 288, 440, 'AskController  ·  POST /api/ask  (SSE over POST)', ['User + TenantAccess + RateLimit("ask")', 'AnswerService.ask() → core ask() generator', 'event: results → token … → done | error', 'res.on("close") aborts the LLM request', 'logs model, tokens, cost, first-token latency'], 'api');
+  B('ic', 440, 450, 440, 'IngestController  ·  POST /api/admin/ingest', ['ADMIN_TOKEN unset → 404 (endpoint disabled)', 'x-admin-token compared in constant time, else 403', 'OWNER_POOL + EMBEDDER → core ingestAll()', 'then invalidateTenantMeta()'], 'api');
+  B('hc', 440, 595, 440, 'HealthController  ·  GET /healthz', ['SELECT 1 on the app pool', 'reports API key present and model names'], 'api');
+  B('svc', 440, 690, 440, 'Thin services over src/core', ['TenantsService → tenantsForUser(APP_POOL, user)', 'RetrievalService → retrieve({ pool, queryEmbedder })', 'AnswerService → ask({ pool, queryEmbedder, chat })'], 'core');
+  B('core', 440, 805, 440, 'src/core', ['the same functions the CLIs and eval call,', 'so every entry point runs identical logic'], 'core');
+  for (const [id, y] of [['tc', 102], ['sc', 220], ['ac', 350]]) {
+    A(id, 'svc', { from: 'r', to: 'r', points: [[905, y], [905, 721]], tf: 0.22 });
+  }
+  A('svc', 'core');
+  A('ic', 'core', { from: 'l', to: 'l', points: [[430, 500], [430, 840]], label: 'ingestAll()', labelAt: [430, 640] });
+  A('handler', 'ctl', { from: 'r', to: 'l', tf: 0.38, label: 'dispatch' });
+
+  G('mods', 925, 20, 655, 520, 'Module graph  ·  app.module.ts', 'plain');
+  B('app', 1170, 52, 170, 'AppModule', ['imports 7 modules'], 'api');
+  G('imp', 940, 130, 625, 150, 'AppModule imports', 'plain');
+  B('mconf', 955, 160, 140, 'ConfigModule', ['@Global · APP_CONFIG'], 'api');
+  B('mdb', 1105, 160, 140, 'DatabaseModule', ['@Global · pools'], 'api');
+  B('mhealth', 1255, 160, 140, 'HealthModule', ['HealthController'], 'api');
+  B('mten', 1405, 160, 145, 'TenantsModule', ['service + guard'], 'api');
+  B('msearch', 955, 220, 140, 'SearchModule', ['SearchController'], 'api', { h: 50 });
+  B('mask', 1105, 220, 140, 'AskModule', ['AskController'], 'api', { h: 50 });
+  B('ming', 1255, 220, 140, 'IngestModule', ['IngestController'], 'api', { h: 50 });
+  B('mret', 955, 330, 160, 'RetrievalModule', ['RetrievalService'], 'api');
+  B('mllm', 1170, 330, 160, 'LlmModule', ['AnswerService', 'CHAT_CLIENT'], 'api');
+  B('memb', 1060, 440, 210, 'EmbeddingsModule', ['EMBEDDER · QueryEmbedder'], 'api');
+  A('app', 'imp');
+  A('msearch', 'mret', { from: 'b', to: 't', ff: 0.4, tf: 0.3 });
+  A('mask', 'mllm', { from: 'b', to: 't', ff: 0.6, tf: 0.3 });
+  A('mllm', 'mret', { from: 'l', to: 'r' });
+  A('mret', 'memb', { from: 'b', to: 't', ff: 0.5, tf: 0.2 });
+  A('ming', 'memb', { from: 'b', to: 't', ff: 0.5, tf: 0.8, points: [[1325, 410], [1228, 410]] });
+  A('msearch', 'mten', { from: 'b', to: 'b', ff: 0.85, tf: 0.5, points: [[1074, 300], [1477, 300]], dashed: true, label: 'Search + Ask import TenantsModule (guard)', labelAt: [1300, 300] });
+  T(1350, 360, 'DatabaseModule and ConfigModule are @Global,', { 'font-size': 11, fill: '#64748b' });
+  T(1350, 376, 'so pools and config reach every module', { 'font-size': 11, fill: '#64748b' });
+  T(1350, 392, 'without explicit imports.', { 'font-size': 11, fill: '#64748b' });
+
+  B('di', 925, 565, 655, 'DI tokens and providers  ·  tokens.ts (explicit @Inject tokens, no decorator metadata)', [
+    '`APP_CONFIG   → getConfig(): zod-validated .env                       ConfigModule',
+    '`APP_POOL     → pg.Pool(APP_DATABASE_URL) as menu_app (RLS applies)    DatabaseModule',
+    '`OWNER_POOL   → lazy pg.Pool(DATABASE_URL) as menu (only for ingest)   DatabaseModule',
+    '`EMBEDDER     → OpenRouterEmbedder (batch 100, retries, L2-normalise)  EmbeddingsModule',
+    '`QueryEmbedder→ LRU (5,000, 1 h) → query_embeddings table → EMBEDDER   EmbeddingsModule',
+    '`CHAT_CLIENT  → OpenRouterChat (models[] fallback, SSE parsing)        LlmModule',
+    '`DatabaseLifecycle → on boot: vector(n) column must equal EMBEDDINGS_DIMENSIONS',
+  ], 'api');
+  B('note2', 925, 760, 655, 'Why it is built this way', [
+    'Guards run before interceptors and pipes, so unauthorised calls never reach validation or the database.',
+    'POST + manual text/event-stream instead of @Sse(): Nest\'s @Sse() is GET-only, and questions belong in a body.',
+    'The request path only holds menu_app credentials; owner credentials are created lazily for admin ingest.',
+    'Replacing x-user-id with JWT only means swapping UserGuard: everything downstream reads req.userId.',
+  ], 'note');
+}
+
+/* ───────────────────────── Page 3: Query pipeline ───────────────────────── */
+{
+  const { B, G, A, T } = page('Query pipeline  ·  search and ask', 'From a question to ranked restaurants, cited answer and SSE stream (src/core/retrieval, src/core/llm)');
+
+  B('in', 20, 30, 215, 'Request', ['`{tenantId, query, at?, limit?}', 'already authorised by the', 'API guards (page 2)'], 'client');
+  B('meta', 20, 140, 215, 'tenantMeta()  ·  LRU 60 s', ['tenant timezone', 'known neighbourhoods → parser'], 'core');
+  B('parse', 270, 30, 330, 'parseQuery()  ·  queryParser.ts', [
+    'party size: "for 2", "party of 4"',
+    'per-person budget: "$30 pp", "$60 for 2"',
+    'dish price cap: "under $25" → priceMaxCents',
+    'open now · meal (breakfast … late)',
+    'dietary (hard): vegan, vegetarian',
+    'intents (soft): gentle → mild/light…, date night',
+    'neighbourhood ("in X") · category (drink, dessert)',
+    'text: leftover words · subject: the dish asked for'], 'core');
+  B('emb', 635, 30, 320, 'QueryEmbedder.embedQuery(text)', [
+    '1. in-process LRU (5,000 entries, 1 h)',
+    '2. query_embeddings table (model, sha256)',
+    '3. OpenRouter /embeddings, 4 s timeout',
+    'failure → vector = null, degraded = true',
+    '(lexical, fuzzy and structured arms still run)'], 'core');
+  B('oremb', 990, 30, 240, 'OpenRouter /embeddings', ['text-embedding-3-small', '512 dimensions, L2-normalised'], 'ext');
+  A('in', 'parse', { from: 'r', to: 'l', ff: 0.4, tf: 0.15 });
+  A('meta', 'parse', { from: 'r', to: 'l', tf: 0.72 });
+  A('parse', 'emb', { from: 'r', to: 'l', ff: 0.3, tf: 0.3, label: 'text' });
+  A('emb', 'oremb', { from: 'r', to: 'l', ff: 0.5, tf: 0.5, ext: true });
+
+  G('wt', 20, 300, 1210, 690, 'withTenant(pool = menu_app):  BEGIN READ ONLY · set_config(app.tenant_id) · SET LOCAL hnsw.iterative_scan = relaxed_order', 'data');
+  G('arms', 35, 330, 375, 645, 'runLists(): ranked candidate lists', 'plain');
+  const arms = [
+    ['a1', 'semantic', 'w 1.0', 'menu_items.embedding <=> q · top 60'],
+    ['a2', 'profile  (restaurants)', 'w 0.8', 'restaurants.profile_embedding <=> q · top 15'],
+    ['a3', 'lexical', 'w 1.2', 'tsv @@ english | simple tsquery · ts_rank_cd · 60'],
+    ['a4', 'fuzzy-dish', 'w 1.0', 'text <% menu_items.name_search (pg_trgm) · 30'],
+    ['a5', 'name  (restaurants)', 'w 1.5', 'text <% restaurants.name_search · 10'],
+    ['a6', 'intent-tags', 'w 0.6', 'dietary && softTags · 60'],
+    ['a7', 'structured', 'w 0.3', 'every dish meeting hard filters · 200'],
+  ];
+  arms.forEach(([id, t, w, l], i) => B(id, 50, 360 + i * 70, 345, t, ['`' + l], 'data', { tag: w, h: 60 }));
+  B('a8', 50, 850, 345, 'subject match  (when structured runs)', ['`subject tsquery or trigram + same filters', 'not fused: passed to rank() as subjectItems,', 'so only on-topic dishes are listed and cited'], 'data');
+
+  B('filters', 435, 330, 330, 'Filters (in every arm)', ['`m.tenant_id = $1 (plus RLS)', '`m.price_cents <= cap      (item arms)', '`m.dietary @> tags · m.category = c', '`r.neighborhood = n', '`r.typical_pp_cents <= per-person budget'], 'data');
+  B('rrf', 435, 475, 330, 'Weighted RRF  ·  fusion.ts', ['score(id) = Σ weight / (10 + rank)', 'item lists and restaurant lists fused apart', 'sources kept → matchedBy in the result'], 'core');
+  B('hyd', 435, 590, 330, 'Hydrate rows', ['menu_items + source_documents.path', 'restaurants: hours, typical_pp, sources', 'fallback mains for places with no dish hit'], 'data');
+  B('rank', 790, 330, 425, 'rank()', [
+    'skip: not in qualifying set (fails hard filters)',
+    'skip: has a subject but neither serves it nor is named for it',
+    'skip: open now asked and the place is closed',
+    'score = best dish + ½·2nd + ¼·3rd + restaurant signal',
+    '+ price-level boost · meal closed ×0.6, unknown ×0.9',
+    'unknown hours with open now ×0.75',
+    'dishes: subject matches first; with a price, diet or',
+    'category constraint they are the only dishes listed',
+    'nothing left → retry without the subject (closest)',
+    'top N restaurants (default 5, max 20), 4 dishes each'], 'core');
+  B('facts', 790, 560, 425, 'buildFacts()  ·  deterministic, handed to the LLM verbatim', [
+    'area and address · open/closed at the requested time',
+    'typical main per person · estimate for the party',
+    'fits / exceeds the per-person budget',
+    'N matching dishes under the cap · cheapest matched'], 'core');
+  B('res', 790, 700, 425, 'RetrievalResult', ['parsed · results[] (restaurants, dishes, facts, sources)', 'degraded · timingsMs {embed, sql, total}'], 'core');
+  B('hours', 435, 705, 330, 'menu/hours.ts', ['isOpenAt · isOpenDuring · describeDay', 'evaluated at "at" in the tenant timezone'], 'core');
+  B('db', 435, 800, 330, 'PostgreSQL indexes used', ['HNSW (cosine) on embedding, profile_embedding', 'GIN on tsv, name_search (trgm), dietary', 'btree (tenant_id, price_cents)'], 'data');
+
+  arms.forEach(([id]) => A(id, 'rrf', { from: 'r', to: 'l', tf: 0.5, mid: 415 }));
+  A('emb', 'arms', { from: 'b', to: 't', ff: 0.3, tf: 0.3, label: 'vector (or null)', mid: 280, labelAt: [200, 280] });
+  A('parse', 'filters', { from: 'b', to: 't', ff: 0.6, tf: 0.2, label: 'constraints', mid: 290, labelAt: [530, 290] });
+  A('rrf', 'hyd'); A('hyd', 'rank', { from: 'r', to: 'l', tf: 0.85 });
+  A('hours', 'rank', { from: 'r', to: 'l', mid: 778, tf: 0.95 });
+  A('rank', 'facts'); A('facts', 'res');
+
+  G('out', 1255, 20, 330, 970, 'Outputs', 'plain');
+  B('search', 1270, 52, 300, '/api/search  ·  src/search.ts', ['returns RetrievalResult as JSON', 'eval harness measures recall@3 here', '(no LLM on the ranking path)'], 'api');
+  B('prompt', 1270, 175, 300, 'buildPrompt()  ·  prompt.ts', ['system rules: CONTEXT only, cite', 'every claim, copy prices verbatim', 'context: [R1] restaurant + facts,', '`  [R1.d2] dish, price: description', 'records Citation{ref, dish, source}'], 'core');
+  B('chat', 1270, 335, 300, 'OpenRouterChat.stream()', ['models: gpt-4.1-mini → gpt-4o-mini', 'temperature 0.2 · max 400 tokens', '15 s timeout · AbortSignal from SSE'], 'core');
+  B('orchat', 1270, 460, 300, 'OpenRouter /chat/completions', ['stream: true · usage + cost returned'], 'ext');
+  B('cite', 1270, 550, 300, 'usedCitations()', ['keeps refs the answer actually cites,', 'in order; handles [R1.d2, R1.d4]'], 'core');
+  B('sse', 1270, 650, 300, 'SSE to the browser', ['event: results  (immediately)', 'event: token    (streamed text)', 'event: done     {answer, citations,', '                 model, usage, error}'], 'client');
+  B('deg', 1270, 795, 300, 'Graceful degradation', ['embedding fails → keyword results,', '  degraded: true', 'LLM fails → done.error set, results', '  and cards are still shown'], 'note');
+  A('res', 'search', { from: 'r', to: 'l', ff: 0.3, tf: 0.5, mid: 1243 });
+  A('res', 'prompt', { from: 'r', to: 'l', ff: 0.6, tf: 0.5, mid: 1243, label: 'ask()', labelAt: [1243, 600] });
+  A('prompt', 'chat'); A('chat', 'orchat', { ext: true, both: false });
+  A('orchat', 'cite', { label: 'tokens' }); A('cite', 'sse');
+}
+
+/* ───────────────────────── Page 4: Ingestion pipeline ───────────────────────── */
+{
+  const { B, G, A, T } = page('Ingestion pipeline  ·  RAG indexing', 'From uploaded menu files to normalised, embedded, tenant-scoped rows (src/core/ingest, src/core/menu)');
+
+  B('trig1', 20, 30, 260, 'npm run ingest', ['`src/ingest.ts → ingestAll(ownerPool)', '`--force · --tenant=<id>'], 'tool');
+  B('trig2', 20, 120, 260, 'POST /api/admin/ingest', ['x-admin-token · {tenantId?, force?}', 'then invalidateTenantMeta()'], 'api');
+  B('tenantsjson', 20, 235, 260, 'seed/tenants.json', ['tenants: id, name, timezone, users'], 'file');
+  B('menus', 20, 320, 260, 'seed/menus/<tenantId>/', ['`*.csv · *.docx · *.pdf', 'the folder decides the tenant,', 'never the file contents'], 'file');
+  B('upt', 320, 205, 300, 'upsertTenants()', ['writes tenants (id, name, timezone) and', 'tenant_users: members from the file, plus', 'DEMO_USER_ID as "demo" on every tenant'], 'core');
+  B('disc', 320, 320, 300, 'discoverTenantFiles()', ['one entry per tenant folder', 'skip tenants not in tenants.json', 'sha256 of every file'], 'core');
+  A('trig1', 'upt', { from: 'r', to: 't', tf: 0.3, label: 'ingestAll()', labelAt: [410, 62] });
+  A('trig2', 'upt', { from: 'r', to: 't', ff: 0.4, tf: 0.6 });
+  A('tenantsjson', 'upt', { from: 'r', to: 'l', tf: 0.6 });
+  A('menus', 'disc');
+
+  G('parsers', 20, 450, 600, 540, 'parseDocument()  ·  one ParsedDocument per file', 'core');
+  B('csv', 35, 482, 280, 'CSV  ·  parsers/csv.ts', ['csv-parse, relax_column_count', 'skip export preamble and footer', 'repairRow(): rebuild broken rows from', 'anchors (CA zip, hours, first price)', 'fixMojibake() on every field'], 'core');
+  B('docx', 325, 482, 280, 'DOCX  ·  parsers/documents.ts', ['mammoth.extractRawText()'], 'core');
+  B('pdf', 325, 575, 280, 'PDF text layer', ['pdfjs-dist, loaded lazily', '(keeps the API free of canvas probes)'], 'core');
+  B('ocr', 325, 680, 280, 'OCR fallback  ·  parsers/ocr.ts', ['no text layer → extractEmbeddedJpegs()', 'tesseract.js worker, eng data from', '`models/tesseract (npm run warmup)', 'extraction = "ocr"'], 'core');
+  B('mt', 35, 680, 280, 'parseMenuText()  ·  menuText.ts', ['line 1: restaurant name', 'address line · "Hours:" line', '"Dish …… price" + description lines'], 'core');
+  B('pd', 35, 845, 570, 'ParsedDocument', ['`{ path, format, sha256, extraction: "text" | "ocr",', '`  dedicated, restaurants: RawRestaurant[] }', 'RawRestaurant = { name, address, hoursRaw, items: [{ name, description, priceRaw }] }'], 'core');
+  A('disc', 'parsers', { from: 'b', to: 't', label: 'by file extension' });
+  A('docx', 'mt', { from: 'l', to: 'r', ff: 0.5, tf: 0.2, mid: 320 });
+  A('pdf', 'mt', { from: 'l', to: 'r', ff: 0.5, tf: 0.45, mid: 320 });
+  A('pdf', 'ocr', { label: 'empty text' });
+  A('ocr', 'mt', { from: 'l', to: 'r', ff: 0.5, tf: 0.7, mid: 320 });
+  A('csv', 'pd', { from: 'l', to: 'l', points: [[28, 560], [28, 880]], ff: 0.5 });
+  A('mt', 'pd');
+
+  B('skip', 660, 30, 420, 'Unchanged check  ·  ingestTenant()', ['all ParsedDocuments of one tenant; skip it unless --force when', 'every path + sha256 matches source_documents', 'and no row has a stale embedding_model'], 'core');
+  B('build', 660, 160, 420, 'buildTenantRestaurants()  ·  build.ts', [
+    'dedupe restaurants by normKey(name) across files',
+    'higher-ranked source wins: dedicated menu > export,',
+    '  document > CSV; dishes keep the richer description',
+    'normalise each dish: parsePriceCents · categorize',
+    '  (main, side, drink, dessert) · dietaryTags',
+    'restaurant: parseHours → weekly JSON',
+    '  neighborhoodFromAddress · inferCuisine',
+    '  typical_pp = median main · min / max price'], 'core');
+  B('chunks', 660, 375, 420, 'Chunk texts  (one per dish + one profile per restaurant)', [
+    'dish: "Name: description. Tags: … . main at',
+    '  Restaurant (Cuisine), Area. Price $X."',
+    'profile: cuisine, area, hours, typical main,',
+    '  menu notes, every dish → broad queries',
+    'chunk_sha / profile_sha = sha256(text)'], 'core');
+  B('embc', 660, 530, 420, 'embedChanged()', ['reuse stored vectors whose sha and model match', 'embed only new or changed chunk texts', 'report: embedded vs reused counts'], 'core');
+  B('emb', 660, 645, 420, 'OpenRouterEmbedder.embed()', ['batches of 100 · dimensions: 512', 'retry 429 / 5xx up to 3 times, backoff 250 ms × 2ⁿ', 'truncate to 512 and L2-normalise (Matryoshka)'], 'core');
+  B('write', 660, 775, 420, 'writeTenant()  ·  one transaction per tenant', ['upsert source_documents (path, sha256, extraction)', 'upsert restaurants (name_norm unique per tenant)', 'replace menu_items with vectors + embedding_model', 'readers see the old or the new menus, never a mix'], 'data');
+  A('pd', 'skip', { from: 'r', to: 'l', points: [[640, 885], [640, 65]] });
+  A('skip', 'build', { label: 'changed' }); A('build', 'chunks'); A('chunks', 'embc'); A('embc', 'emb');
+  A('emb', 'write');
+
+  B('or', 1130, 645, 450, 'OpenRouter /embeddings', ['openai/text-embedding-3-small · 512 d', 'HTTP-Referer + X-Title for cost attribution'], 'ext');
+  A('emb', 'or', { ext: true });
+  B('pg', 1130, 775, 450, 'PostgreSQL  (owner role "menu")', ['source_documents · restaurants · menu_items', 'tsv generated: simple + english on name,', '  english on description (GIN)', 'HNSW indexes on both vector columns'], 'data');
+  A('write', 'pg');
+  B('menu', 1130, 160, 450, 'src/core/menu  ·  normalisers used by build', [
+    '`price.ts  "$4.50", "14.00 USD", "32 + tax" → cents',
+    '`hours.ts  "11am-10pm", "Mon-Fri 11-10, closed Tue",',
+    '`          split shifts, overnight; unknown ≠ closed',
+    '`tags.ts   vegan, vegetarian, spicy, mild, light …',
+    '`places.ts Silverlake → Silver Lake · cuisine lexicon',
+    '`text.ts   normKey · searchText · fixMojibake'], 'core');
+  A('menu', 'build', { from: 'l', to: 'r', ff: 0.4, tf: 0.5 });
+  B('idem', 1130, 375, 450, 'Idempotency and cost', [
+    'Re-running is cheap: unchanged tenants are skipped,',
+    'unchanged chunks reuse their stored vectors.',
+    'Seed corpus: 115 dishes + 20 profiles = 135 chunks,',
+    '2 embedding requests (batches of 100),',
+    'well under $0.01 for a full ingest.',
+    'Restaurants merged across files: 15 in loc_lumen,',
+    '5 in loc_meridian.'], 'note');
+  B('ocrnote', 1130, 545, 450, 'Scanned menus', ['Marisol Oyster Bar exists only as an image PDF;', 'OCR output feeds the same line parser.'], 'note');
+}
+
+/* ───────────────────────── Page 5: Data model & tenancy ───────────────────────── */
+{
+  const { B, G, A, T } = page('Data model and tenant isolation', 'Tables, indexes, roles and the layers that keep one tenant\'s menus invisible to another (db/migrations/001_init.sql)');
+
+  B('tenants', 30, 40, 300, 'tenants', ['`id text PK', '`name · timezone', '`storage_location ("pooled")', '`created_at'], 'data');
+  B('tu', 30, 190, 300, 'tenant_users', ['`tenant_id FK → tenants', '`user_id · role (member | demo)', '`PK (tenant_id, user_id)', '`index on user_id'], 'data');
+  B('sd', 380, 40, 320, 'source_documents', ['`id uuid PK · tenant_id FK', '`path · format · sha256', '`extraction (text | ocr) · ingested_at', '`UNIQUE (tenant_id, path)'], 'data', { tag: 'RLS' });
+  B('rest', 380, 200, 320, 'restaurants', ['`id uuid PK · tenant_id FK', '`name · name_norm · name_search', '`address · neighborhood', '`hours_raw · hours jsonb · cuisine[]', '`typical_pp / min / max_price_cents', '`source_paths[] · profile_text, profile_sha', '`profile_embedding vector(512)', '`embedding_model · updated_at', '`UNIQUE (tenant_id, name_norm)'], 'data', { tag: 'RLS' });
+  B('mi', 750, 40, 340, 'menu_items', ['`id uuid PK · tenant_id FK', '`restaurant_id FK · source_document_id FK', '`name · name_search · description', '`price_cents · price_raw · category', '`dietary text[]', '`chunk_text · chunk_sha', '`embedding vector(512) · embedding_model', '`tsv tsvector GENERATED STORED', '`  simple+english(name) A, english(desc) B'], 'data', { tag: 'RLS' });
+  B('qe', 750, 285, 340, 'query_embeddings', ['`PK (model, query_sha)', '`embedding vector(512) · created_at', 'shared: query text is not tenant data'], 'data');
+  A('tu', 'tenants'); A('sd', 'tenants', { from: 'l', to: 'r', ff: 0.3, tf: 0.3 });
+  A('rest', 'tenants', { from: 'l', to: 'r', ff: 0.15, tf: 0.8, mid: 355 });
+  A('mi', 'rest', { from: 'b', to: 'r', ff: 0.15, tf: 0.2, points: [[801, 230]] , label: 'restaurant_id' });
+  A('mi', 'sd', { from: 'l', to: 'r', ff: 0.25, tf: 0.5 });
+
+  B('idx', 1130, 40, 450, 'Indexes and what uses them', [
+    '`menu_items_embedding_hnsw   semantic arm (cosine)',
+    '`restaurants_profile_hnsw    profile arm',
+    '`menu_items_tsv (GIN)        lexical + subject match',
+    '`menu_items_name_trgm (GIN)  fuzzy-dish arm',
+    '`restaurants_name_trgm       restaurant-name arm',
+    '`menu_items_dietary (GIN)    vegan / intent tags',
+    '`(tenant_id, price_cents)    price cap, structured arm',
+    '`(tenant_id, restaurant_id)  hydrate dishes'], 'data');
+  B('ext', 1130, 225, 450, 'Extensions', ['pgvector (vector, HNSW) · pg_trgm (similarity, <%)', 'image: pgvector/pgvector:pg16 · port POSTGRES_PORT'], 'data');
+
+  G('iso', 30, 400, 1550, 260, 'Tenant isolation: four independent layers', 'plain');
+  B('l1', 50, 435, 360, '1 · Membership check (API)', ['UserGuard: who is calling (x-user-id today,', 'a JWT in production)', 'TenantAccessGuard: (tenant, user) must be', 'in tenant_users, else 403', 'GET /api/tenants lists only member tenants'], 'api');
+  B('l2', 430, 435, 360, '2 · Tenant-scoped SQL (core)', ['every query carries tenant_id = $1', 'tenantMeta, arms, hydrate, fallback', 'items all filter by tenant', 'search() re-checks membership for the eval'], 'core');
+  B('l3', 810, 435, 360, '3 · Row-level security (Postgres)', ['policy tenant_isolation on source_documents,', 'restaurants, menu_items:', '`USING (tenant_id =', '`  current_setting(\'app.tenant_id\', true))', 'withTenant() sets it per transaction'], 'data');
+  B('l4', 1190, 435, 370, '4 · Least-privilege role', ['queries connect as menu_app: SELECT only', '(+ INSERT/UPDATE on query_embeddings)', 'BEGIN READ ONLY on every query transaction', 'owner role menu bypasses RLS, so it is used', 'only by migrate and ingest'], 'data');
+  A('l1', 'l2'); A('l2', 'l3'); A('l3', 'l4');
+  B('isonote', 50, 570, 1510, 'Result', ['A bug in one layer is not enough to leak: e.g. a query that forgets its tenant filter still only sees rows of app.tenant_id, and a forged tenantId in the body is rejected before any SQL runs.', 'The eval checks this: no cross-tenant restaurants appear in any result, and usr_alex (only loc_meridian) gets 403 for loc_lumen.'], 'note');
+
+  G('dep', 30, 690, 1550, 175, 'Deployment and configuration', 'plain');
+  B('d1', 50, 725, 360, 'Host (default)', ['Node 20+ · npm run build && npm start', 'API + UI on PORT (3000; 3100 here)', 'reads .env through dotenv (zod-validated)'], 'tool');
+  B('d2', 430, 725, 360, 'Docker (README "Run it with Docker")', ['docker compose up -d --wait postgres', 'docker build -t menu-search .', 'one-off containers: migrate, warmup, ingest', 'app container on the compose network → postgres:5432'], 'tool');
+  B('d3', 810, 725, 360, 'Key configuration (.env)', ['DATABASE_URL (owner) · APP_DATABASE_URL (menu_app)', 'OPENROUTER_API_KEY · chat + embedding models', 'EMBEDDINGS_DIMENSIONS = 512 (checked at boot)', 'DEMO_USER_ID · ADMIN_TOKEN · rate limits'], 'file');
+  G('flow', 30, 885, 1550, 125, 'How one tenantId travels through a request', 'plain');
+  const flow = [
+    ['f1', 'Request body', ['tenantId: "loc_meridian"'], 'client'],
+    ['f2', 'TenantAccessGuard', ['isMember(tenant, user) or 403'], 'api'],
+    ['f3', 'retrieve(deps, tenantId, …)', ['Filters: tenant_id = $1'], 'core'],
+    ['f4', 'withTenant(pool, tenantId)', ['set_config(app.tenant_id, …, true)'], 'core'],
+    ['f5', 'RLS policy tenant_isolation', ['rows of other tenants invisible'], 'data'],
+  ];
+  flow.forEach(([id, t, l, k], i) => B(id, 50 + i * 305, 915, 270, t, l, k));
+  for (let i = 1; i < flow.length; i++) A(flow[i - 1][0], flow[i][0]);
+  B('d4', 1190, 725, 370, 'Scaling path (implementation.md §12)', ['ingest → BullMQ worker; API scales horizontally', 'rate limits + caches → Redis', 'partition menu_items by HASH(tenant_id) · replicas', 'silo big tenants via tenants.storage_location'], 'note');
+}
+</script>
+</body>
+</html>
